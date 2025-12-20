@@ -1,77 +1,78 @@
-﻿using BlogPlatform.Data.DTOs;
+﻿using Microsoft.AspNetCore.Mvc;
 using BlogPlatform.Data.Interfaces;
+using BlogPlatform.Data.DTOs;
+using System.Threading.Tasks;
+using System.Collections.Generic;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
-using System.Security.Claims;
 
-namespace BlogPlatform.Controllers;
-
-[Route("api/[controller]")]
-[ApiController]
-public class UsersController(IUserService userService) : ControllerBase
+namespace BlogPlatform.Controllers
 {
-    [HttpGet, Authorize(Roles = "Admin,Moderator")]
-    public async Task<IActionResult> GetAllUsers() =>
-        Ok(await userService.GetAllUsersAsync());
-
-    [HttpGet("{id}"), Authorize]
-    public async Task<IActionResult> GetUserById(int id)
+    [Authorize]
+    public class UsersController : Controller
     {
-        var user = await userService.GetUserByIdAsync(id);
-        return user != null ? Ok(user) : NotFound(new { message = $"User with ID {id} not found" });
-    }
+        private readonly IUserService _userService;
 
-    [HttpPost, AllowAnonymous]
-    public async Task<IActionResult> CreateUser([FromBody] CreateUserDTO userDto)
-    {
-        if (!ModelState.IsValid) return BadRequest(ModelState);
-
-        try
+        public UsersController(IUserService userService)
         {
-            var createdUser = await userService.CreateUserAsync(userDto);
-            return CreatedAtAction(nameof(GetUserById), new { id = createdUser.Id }, createdUser);
+            _userService = userService;
         }
-        catch (ArgumentException ex)
+
+        // Все пользователи - GET: /Users
+        [HttpGet]
+        [Authorize(Roles = "Admin,Moderator")]
+        public async Task<IActionResult> Index()
         {
-            return BadRequest(new { message = ex.Message });
+            var users = await _userService.GetAllUsersAsync();
+            return View(users);
         }
-    }
 
-    [HttpPut("{id}"), Authorize]
-    public async Task<IActionResult> UpdateUser(int id, [FromBody] UpdateUserDTO userDto)
-    {
-        if (!ModelState.IsValid) return BadRequest(ModelState);
+        // Профиль текущего пользователя - GET: /Users/Profile
+        [HttpGet("Profile")]
+        public async Task<IActionResult> Profile()
+        {
+            var userId = int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "0");
+            var user = await _userService.GetUserByIdAsync(userId);
 
-        var currentUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        var isAdmin = User.IsInRole("Admin");
+            if (user == null)
+                return RedirectToAction("Login", "Auth");
 
-        if (currentUserId != id.ToString() && !isAdmin) return Forbid();
+            return View(user);
+        }
 
-        if (!await userService.UserExistsAsync(id))
-            return NotFound(new { message = $"User with ID {id} not found" });
+        // Детали пользователя - GET: /Users/Details/{id}
+        [HttpGet("Details/{id}")]
+        [Authorize(Roles = "Admin,Moderator")]
+        public async Task<IActionResult> Details(int id)
+        {
+            var user = await _userService.GetUserByIdAsync(id);
+            if (user == null)
+                return NotFound();
 
-        var updatedUser = await userService.UpdateUserAsync(id, userDto);
-        return updatedUser != null ? Ok(updatedUser) : NotFound();
-    }
+            return View(user);
+        }
 
-    [HttpDelete("{id}"), Authorize(Roles = "Admin")]
-    public async Task<IActionResult> DeleteUser(int id)
-    {
-        if (!await userService.UserExistsAsync(id))
-            return NotFound(new { message = $"User with ID {id} not found" });
+        // Редактирование пользователя - GET: /Users/Edit/{id}
+        [HttpGet("Edit/{id}")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> Edit(int id)
+        {
+            var user = await _userService.GetUserByIdAsync(id);
+            if (user == null)
+                return NotFound();
 
-        var result = await userService.DeleteUserAsync(id);
-        return result ? Ok(new { message = $"User with ID {id} deleted" }) : BadRequest();
-    }
+            return View(user);
+        }
 
-    [HttpGet("profile"), Authorize]
-    public async Task<IActionResult> GetProfile()
-    {
-        var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        if (string.IsNullOrEmpty(userId) || !int.TryParse(userId, out int id))
-            return Unauthorized();
+        // Удаление пользователя - GET: /Users/Delete/{id}
+        [HttpGet("Delete/{id}")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> Delete(int id)
+        {
+            var user = await _userService.GetUserByIdAsync(id);
+            if (user == null)
+                return NotFound();
 
-        var user = await userService.GetUserByIdAsync(id);
-        return user != null ? Ok(user) : NotFound();
+            return View(user);
+        }
     }
 }

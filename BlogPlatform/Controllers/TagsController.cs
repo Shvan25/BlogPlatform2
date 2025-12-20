@@ -1,14 +1,13 @@
-﻿using System;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using BlogPlatform.Data.Interfaces;
 using BlogPlatform.Data.DTOs;
+using System.Threading.Tasks;
+using System.Collections.Generic;
+using Microsoft.AspNetCore.Authorization;
 
 namespace BlogPlatform.Controllers
 {
-    [Route("api/[controller]")]
-    [ApiController]
-    public class TagsController : ControllerBase
+    public class TagsController : Controller
     {
         private readonly ITagService _tagService;
 
@@ -17,98 +16,55 @@ namespace BlogPlatform.Controllers
             _tagService = tagService;
         }
 
-        // GET: api/Tags
+        // Страница отображения всех тегов - GET: /Tags
         [HttpGet]
-        public async Task<IActionResult> GetAllTags()
+        public async Task<IActionResult> Index()
         {
             var tags = await _tagService.GetAllTagsAsync();
-            return Ok(tags);
+            return View(tags);
         }
 
-        // GET: api/Tags/5
-        [HttpGet("{id}")]
-        public async Task<IActionResult> GetTagById(int id)
+        // Страница просмотра тега - GET: /Tags/Details/{id}
+        [HttpGet("Details/{id}")]
+        public async Task<IActionResult> Details(int id)
         {
             var tag = await _tagService.GetTagByIdAsync(id);
-
             if (tag == null)
-            {
-                return NotFound(new { message = $"Tag with ID {id} not found" });
-            }
+                return NotFound();
 
-            return Ok(tag);
+            return View(tag);
         }
 
-        // POST: api/Tags
-        [HttpPost]
-        public async Task<IActionResult> CreateTag([FromBody] CreateTagDTO tagDto)
+        // Страница добавления тега - GET: /Tags/Create
+        [HttpGet("Create")]
+        [Authorize(Roles = "Admin,Moderator")]
+        public IActionResult Create()
         {
-            if (!ModelState.IsValid)
-            {
-                return BadRequest(ModelState);
-            }
-
-            try
-            {
-                var createdTag = await _tagService.CreateTagAsync(tagDto);
-                return CreatedAtAction(nameof(GetTagById), new { id = createdTag.Id }, createdTag);
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-            catch (Exception)
-            {
-                return StatusCode(500, new { message = "An error occurred while creating the tag" });
-            }
+            return View();
         }
 
-        // PUT: api/Tags/5
-        [HttpPut("{id}")]
-        public async Task<IActionResult> UpdateTag(int id, [FromBody] UpdateTagDTO tagDto)
+        // Страница редактирования тега - GET: /Tags/Edit/{id}
+        [HttpGet("Edit/{id}")]
+        [Authorize(Roles = "Admin,Moderator")]
+        public async Task<IActionResult> Edit(int id)
         {
-            if (!ModelState.IsValid)
-            {
-                return BadRequest(ModelState);
-            }
+            var tag = await _tagService.GetTagByIdAsync(id);
+            if (tag == null)
+                return NotFound();
 
-            if (!await _tagService.TagExistsAsync(id))
-            {
-                return NotFound(new { message = $"Tag with ID {id} not found" });
-            }
-
-            try
-            {
-                var updatedTag = await _tagService.UpdateTagAsync(id, tagDto);
-                return Ok(updatedTag);
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-            catch (Exception)
-            {
-                return StatusCode(500, new { message = "An error occurred while updating the tag" });
-            }
+            return View(tag);
         }
 
-        // DELETE: api/Tags/5
-        [HttpDelete("{id}")]
-        public async Task<IActionResult> DeleteTag(int id)
+        // Страница удаления тега - GET: /Tags/Delete/{id}
+        [HttpGet("Delete/{id}")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> Delete(int id)
         {
-            if (!await _tagService.TagExistsAsync(id))
-            {
-                return NotFound(new { message = $"Tag with ID {id} not found" });
-            }
+            var tag = await _tagService.GetTagByIdAsync(id);
+            if (tag == null)
+                return NotFound();
 
-            var result = await _tagService.DeleteTagAsync(id);
-
-            if (result)
-            {
-                return Ok(new { message = $"Tag with ID {id} deleted successfully" });
-            }
-
-            return StatusCode(500, new { message = "An error occurred while deleting the tag" });
+            return View(tag);
         }
     }
 }

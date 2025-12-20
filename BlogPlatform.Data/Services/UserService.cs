@@ -121,12 +121,74 @@ namespace BlogPlatform.Data.Services
             return user != null && user.IsActive && user.PasswordHash == password;
         }
 
-        public async Task<List<string>> GetUserRolesAsync(int userId) =>
-            await context.UserRoles
-                .Where(ur => ur.UserId == userId)
-                .Include(ur => ur.Role)
-                .Select(ur => ur.Role.Name)
-                .ToListAsync();
+        public async Task<List<string>> GetUserRolesAsync(int userId)
+        {
+            Console.WriteLine($"=== GET USER ROLES FOR USER ID: {userId} ===");
+
+            try
+            {
+                // Проверяем соединение с БД
+                Console.WriteLine($"Database can connect: {await context.Database.CanConnectAsync()}");
+
+                // Проверяем таблицы
+                Console.WriteLine($"Users table exists: {await context.Users.AnyAsync()}");
+                Console.WriteLine($"Roles table exists: {await context.Roles.AnyAsync()}");
+                Console.WriteLine($"UserRoles table exists: {await context.UserRoles.AnyAsync()}");
+
+                // Получаем пользователя
+                var user = await context.Users.FindAsync(userId);
+                if (user == null)
+                {
+                    Console.WriteLine($"User with ID {userId} not found!");
+                    return new List<string>();
+                }
+                Console.WriteLine($"Found user: {user.Username}");
+
+                // Получаем роли через UserRoles
+                var userRoles = await context.UserRoles
+                    .Where(ur => ur.UserId == userId)
+                    .Include(ur => ur.Role)
+                    .ToListAsync();
+
+                Console.WriteLine($"Found {userRoles.Count} UserRole records");
+
+                var roles = userRoles
+                    .Where(ur => ur.Role != null)
+                    .Select(ur => ur.Role.Name)
+                    .ToList();
+
+                Console.WriteLine($"Roles from DB: {string.Join(", ", roles)}");
+
+                // Если ролей нет, проверяем стандартные
+                if (!roles.Any())
+                {
+                    Console.WriteLine("No roles found. Checking default assignments...");
+
+                    // Проверяем, есть ли стандартные роли в базе
+                    var defaultRoles = new[] { "Admin", "Moderator", "User" };
+                    foreach (var roleName in defaultRoles)
+                    {
+                        var role = await context.Roles.FirstOrDefaultAsync(r => r.Name == roleName);
+                        if (role != null)
+                        {
+                            Console.WriteLine($"Role '{roleName}' exists in DB with ID: {role.Id}");
+                        }
+                        else
+                        {
+                            Console.WriteLine($"Role '{roleName}' NOT found in DB!");
+                        }
+                    }
+                }
+
+                return roles;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"ERROR in GetUserRolesAsync: {ex.Message}");
+                Console.WriteLine($"Stack trace: {ex.StackTrace}");
+                return new List<string>();
+            }
+        }
 
         public async Task<bool> AssignRoleAsync(int userId, int roleId)
         {

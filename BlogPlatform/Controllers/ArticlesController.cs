@@ -1,118 +1,162 @@
-﻿using System;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using BlogPlatform.Data.Interfaces;
 using BlogPlatform.Data.DTOs;
+using System.Threading.Tasks;
+using System.Collections.Generic;
+using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
 
 namespace BlogPlatform.Controllers
 {
-    [Route("api/[controller]")]
-    [ApiController]
-    public class ArticlesController : ControllerBase
+    public class ArticlesController : Controller
     {
         private readonly IArticleService _articleService;
+        private readonly ITagService _tagService;
 
-        public ArticlesController(IArticleService articleService)
+        public ArticlesController(IArticleService articleService, ITagService tagService)
         {
             _articleService = articleService;
+            _tagService = tagService;
         }
 
-        // GET: api/Articles
+        // 7. Просмотр всех статей - GET: /Articles
         [HttpGet]
-        public async Task<IActionResult> GetAllArticles()
+        public async Task<IActionResult> Index()
         {
-            var articles = await _articleService.GetAllArticlesAsync();
-            return Ok(articles);
+            var articles = await _articleService.GetAllArticlesWithTagsAsync();
+            return View(articles);
         }
 
-        // GET: api/Articles/author/5
-        [HttpGet("author/{authorId}")]
-        public async Task<IActionResult> GetArticlesByAuthor(int authorId)
-        {
-            var articles = await _articleService.GetArticlesByAuthorAsync(authorId);
-            return Ok(articles);
-        }
-
-        // GET: api/Articles/5
-        [HttpGet("{id}")]
-        public async Task<IActionResult> GetArticleById(int id)
+        // 3. Просмотр конкретной статьи - GET: /Articles/Details/{id}
+        [HttpGet("Details/{id}")]
+        public async Task<IActionResult> Details(int id)
         {
             var article = await _articleService.GetArticleByIdAsync(id);
-
             if (article == null)
-            {
-                return NotFound(new { message = $"Article with ID {id} not found" });
-            }
+                return NotFound();
 
-            return Ok(article);
+            // Увеличиваем счетчик просмотров
+            await _articleService.IncrementViewCountAsync(id);
+
+            return View(article);
         }
 
-        // POST: api/Articles
-        [HttpPost]
-        public async Task<IActionResult> CreateArticle([FromBody] CreateArticleDTO articleDto)
+        // 3. Добавление статьи - GET: /Articles/Create
+        [HttpGet("Create")]
+        [Authorize]
+        public async Task<IActionResult> Create()
+        {
+            var tags = await _tagService.GetAllTagsAsync();
+            ViewBag.Tags = tags;
+            return View();
+        }
+
+        // 3. Редактирование статьи - GET: /Articles/Edit/{id}
+        [HttpGet("Edit/{id}")]
+        [Authorize]
+        public async Task<IActionResult> Edit(int id)
+        {
+            var article = await _articleService.GetArticleByIdAsync(id);
+            if (article == null)
+                return NotFound();
+
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "0");
+            if (article.AuthorId != userId && !User.IsInRole("Admin") && !User.IsInRole("Moderator"))
+                return Forbid();
+
+            var tags = await _tagService.GetAllTagsAsync();
+            ViewBag.Tags = tags;
+
+            var model = new UpdateArticleDTO
+            {
+                Title = article.Title,
+                Content = article.Content,
+                Excerpt = article.Excerpt,
+                CoverImageUrl = article.CoverImageUrl,
+                IsPublished = article.IsPublished,
+                TagIds = article.Tags.Select(t => t.Id).ToList()
+            };
+
+            ViewBag.Article = article;
+            return View(model);
+        }
+
+        // 3. Удаление статьи - GET: /Articles/Delete/{id}
+        [HttpGet("Delete/{id}")]
+        [Authorize]
+        public async Task<IActionResult> Delete(int id)
+        {
+            var article = await _articleService.GetArticleByIdAsync(id);
+            if (article == null)
+                return NotFound();
+
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "0");
+            if (article.AuthorId != userId && !User.IsInRole("Admin"))
+                return Forbid();
+
+            return View(article);
+        }
+
+        // POST: /Articles/Create
+        [HttpPost("Create")]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Create(CreateArticleDTO articleDto)
         {
             if (!ModelState.IsValid)
             {
-                return BadRequest(ModelState);
+                var tags = await _tagService.GetAllTagsAsync();
+                ViewBag.Tags = tags;
+                return View(articleDto);
             }
 
-            try
-            {
-                var createdArticle = await _articleService.CreateArticleAsync(articleDto);
-                return CreatedAtAction(nameof(GetArticleById), new { id = createdArticle.Id }, createdArticle);
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-            catch (Exception)
-            {
-                return StatusCode(500, new { message = "An error occurred while creating the article" });
-            }
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "0");
+            var article = await _articleService.CreateArticleAsync(articleDto, userId);
+
+            return RedirectToAction(nameof(Details), new { id = article.Id });
         }
 
-        // PUT: api/Articles/5
-        [HttpPut("{id}")]
-        public async Task<IActionResult> UpdateArticle(int id, [FromBody] UpdateArticleDTO articleDto)
+        // POST: /Articles/Edit/{id}
+        [HttpPost("Edit/{id}")]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Edit(int id, UpdateArticleDTO articleDto)
         {
             if (!ModelState.IsValid)
             {
-                return BadRequest(ModelState);
+                var tags = await _tagService.GetAllTagsAsync();
+                ViewBag.Tags = tags;
+                return View(articleDto);
             }
 
-            if (!await _articleService.ArticleExistsAsync(id))
-            {
-                return NotFound(new { message = $"Article with ID {id} not found" });
-            }
+            var existingArticle = await _articleService.GetArticleByIdAsync(id);
+            if (existingArticle == null)
+                return NotFound();
 
-            try
-            {
-                var updatedArticle = await _articleService.UpdateArticleAsync(id, articleDto);
-                return Ok(updatedArticle);
-            }
-            catch (Exception)
-            {
-                return StatusCode(500, new { message = "An error occurred while updating the article" });
-            }
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "0");
+            if (existingArticle.AuthorId != userId && !User.IsInRole("Admin") && !User.IsInRole("Moderator"))
+                return Forbid();
+
+            var article = await _articleService.UpdateArticleAsync(id, articleDto);
+            return RedirectToAction(nameof(Details), new { id = article.Id });
         }
 
-        // DELETE: api/Articles/5
-        [HttpDelete("{id}")]
-        public async Task<IActionResult> DeleteArticle(int id)
+        // POST: /Articles/Delete/{id}
+        [HttpPost("Delete/{id}")]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteConfirmed(int id)
         {
-            if (!await _articleService.ArticleExistsAsync(id))
-            {
-                return NotFound(new { message = $"Article with ID {id} not found" });
-            }
+            var article = await _articleService.GetArticleByIdAsync(id);
+            if (article == null)
+                return NotFound();
 
-            var result = await _articleService.DeleteArticleAsync(id);
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "0");
+            if (article.AuthorId != userId && !User.IsInRole("Admin"))
+                return Forbid();
 
-            if (result)
-            {
-                return Ok(new { message = $"Article with ID {id} deleted successfully" });
-            }
-
-            return StatusCode(500, new { message = "An error occurred while deleting the article" });
+            await _articleService.DeleteArticleAsync(id);
+            return RedirectToAction(nameof(Index));
         }
     }
 }

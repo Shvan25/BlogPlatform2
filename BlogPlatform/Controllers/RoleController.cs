@@ -1,16 +1,15 @@
 ﻿using Microsoft.AspNetCore.Mvc;
-using BlogPlatform.Data.DTOs;
 using BlogPlatform.Data.Data;
-using BlogPlatform.Data.Models;
-using BlogPlatform.Data.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using System.Threading.Tasks;
+using System.Collections.Generic;
 using Microsoft.AspNetCore.Authorization;
 
 namespace BlogPlatform.Controllers
 {
-    [Route("api/[controller]")]
-    [ApiController]
-    public class RoleController : ControllerBase
+    [Route("[controller]")]
+    [Authorize(Roles = "Admin,Moderator")]
+    public class RoleController : Controller
     {
         private readonly AppDbContext _context;
 
@@ -19,97 +18,69 @@ namespace BlogPlatform.Controllers
             _context = context;
         }
 
+        // Все роли - GET: /Role
         [HttpGet]
-        public async Task<IActionResult> GetAllRoles()
+        public async Task<IActionResult> Index()
         {
-            var roles = await _context.Roles
-                .Select(r => new RoleDTO
-                {
-                    Id = r.Id,
-                    Name = r.Name,
-                    Description = r.Description,
-                    CreatedAt = r.CreatedAt
-                })
-                .ToListAsync();
-
-            return Ok(roles);
+            var roles = await _context.Roles.ToListAsync();
+            return View(roles);
         }
 
-        [HttpGet("{id}")]
-        public async Task<IActionResult> GetRoleById(int id)
+        // Добавление роли - GET: /Role/Create
+        [HttpGet("Create")]
+        [Authorize(Roles = "Admin")]
+        public IActionResult Create()
+        {
+            return View();
+        }
+
+        // Детали роли - GET: /Role/Details/{id}
+        [HttpGet("Details/{id}")]
+        public async Task<IActionResult> Details(int id)
         {
             var role = await _context.Roles.FindAsync(id);
-
             if (role == null)
-                return NotFound(new { message = $"Role with ID {id} not found" });
+                return NotFound();
 
-            var roleDto = new RoleDTO
-            {
-                Id = role.Id,
-                Name = role.Name,
-                Description = role.Description,
-                CreatedAt = role.CreatedAt
-            };
-
-            return Ok(roleDto);
+            return View(role);
         }
 
-        [HttpPost("assign")]
-        [Authorize(Roles = "Admin")] // Только администратор может назначать роли
-        public async Task<IActionResult> AssignRole([FromBody] AssignRoleDTO assignRoleDto)
+        // Редактирование роли - GET: /Role/Edit/{id}
+        [HttpGet("Edit/{id}")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> Edit(int id)
         {
-            try
+            var role = await _context.Roles.FindAsync(id);
+            if (role == null)
+                return NotFound();
+
+            var standardRoles = new[] { "Admin", "Moderator", "User" };
+            if (standardRoles.Contains(role.Name))
             {
-                // Проверяем существование пользователя и роли
-                var user = await _context.Users.FindAsync(assignRoleDto.UserId);
-                var role = await _context.Roles.FindAsync(assignRoleDto.RoleId);
-
-                if (user == null)
-                    return NotFound(new { message = $"User with ID {assignRoleDto.UserId} not found" });
-
-                if (role == null)
-                    return NotFound(new { message = $"Role with ID {assignRoleDto.RoleId} not found" });
-
-                // Проверяем, не назначена ли уже эта роль
-                var existing = await _context.UserRoles
-                    .FirstOrDefaultAsync(ur => ur.UserId == assignRoleDto.UserId && ur.RoleId == assignRoleDto.RoleId);
-
-                if (existing != null)
-                    return BadRequest(new { message = "Role already assigned to this user" });
-
-                var userRole = new Data.Models.UserRole
-                {
-                    UserId = assignRoleDto.UserId,
-                    RoleId = assignRoleDto.RoleId,
-                    AssignedAt = DateTime.UtcNow
-                };
-
-                _context.UserRoles.Add(userRole);
-                await _context.SaveChangesAsync();
-
-                return Ok(new { message = $"Role '{role.Name}' assigned to user '{user.Username}'" });
+                TempData["Error"] = "Нельзя редактировать стандартные роли";
+                return RedirectToAction("Index");
             }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new { message = "An error occurred while assigning role", error = ex.Message });
-            }
+
+            return View(role);
         }
 
-        [HttpGet("user/{userId}")]
-        public async Task<IActionResult> GetUserRoles(int userId)
+        // Удаление роли - GET: /Role/Delete/{id}
+        [HttpGet("Delete/{id}")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> Delete(int id)
         {
-            var userRoles = await _context.UserRoles
-                .Where(ur => ur.UserId == userId)
-                .Include(ur => ur.Role)
-                .Select(ur => new
-                {
-                    ur.RoleId,
-                    RoleName = ur.Role.Name,
-                    ur.AssignedAt
-                })
-                .ToListAsync();
+            var role = await _context.Roles.FindAsync(id);
+            if (role == null)
+                return NotFound();
 
-            return Ok(userRoles);
+            var standardRoles = new[] { "Admin", "Moderator", "User" };
+            if (standardRoles.Contains(role.Name))
+            {
+                TempData["Error"] = "Нельзя удалять стандартные роли";
+                return RedirectToAction("Index");
+            }
+
+            return View(role);
         }
     }
 }

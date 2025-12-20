@@ -1,8 +1,17 @@
 using Microsoft.AspNetCore.Mvc;
 
-namespace BlogPlatform.Controllers;
-
-public class HomeController : Controller
+namespace BlogPlatform.Controllers
 {
-    public IActionResult Index() => View();
+    public class HomeController : Controller
+    {
+        public IActionResult Index()
+        {
+            return View();
+        }
+
+        public IActionResult Error()
+        {
+            return View();
+        }
+    }
 }

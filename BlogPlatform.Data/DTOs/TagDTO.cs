@@ -5,21 +5,24 @@ namespace BlogPlatform.Data.DTOs
     public class TagDTO
     {
         public int Id { get; set; }
-        public string Name { get; set; } = string.Empty;
-        public string Slug { get; set; } = string.Empty;
-        public string Description { get; set; } = string.Empty;
+        public string Name { get; set; }
+        public string Slug { get; set; }
+        public string Description { get; set; }
         public DateTime CreatedAt { get; set; }
+
+        // Количество статей с этим тегом
+        public int ArticleCount { get; set; }
     }
 
     public class CreateTagDTO
     {
-        public string Name { get; set; } = string.Empty;
-        public string Description { get; set; } = string.Empty;
+        public string Name { get; set; }
+        public string Description { get; set; }
     }
 
     public class UpdateTagDTO
     {
-        public string? Name { get; set; }
-        public string? Description { get; set; }
+        public string Name { get; set; }
+        public string Description { get; set; }
     }
 }

@@ -1,15 +1,15 @@
-﻿using System;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using BlogPlatform.Data.Interfaces;
-using BlogPlatform.Data.Services;
 using BlogPlatform.Data.DTOs;
+using System.Threading.Tasks;
+using System.Collections.Generic;
+using Microsoft.AspNetCore.Authorization;
 
 namespace BlogPlatform.Controllers
 {
-    [Route("api/[controller]")]
-    [ApiController]
-    public class CommentsController : ControllerBase
+    [Route("[controller]")]
+    [Authorize]
+    public class CommentsController : Controller
     {
         private readonly ICommentService _commentService;
 
@@ -18,94 +18,54 @@ namespace BlogPlatform.Controllers
             _commentService = commentService;
         }
 
-        // GET: api/Comments
+        // Все комментарии - GET: /Comments
         [HttpGet]
-        public async Task<IActionResult> GetAllComments()
+        [Authorize(Roles = "Admin,Moderator")]
+        public async Task<IActionResult> Index()
         {
             var comments = await _commentService.GetAllCommentsAsync();
-            return Ok(comments);
+            return View(comments);
         }
 
-        // GET: api/Comments/5
-        [HttpGet("{id}")]
-        public async Task<IActionResult> GetCommentById(int id)
+        // Детали комментария - GET: /Comments/Details/{id}
+        [HttpGet("Details/{id}")]
+        public async Task<IActionResult> Details(int id)
         {
             var comment = await _commentService.GetCommentByIdAsync(id);
-
             if (comment == null)
-            {
-                return NotFound(new { message = $"Comment with ID {id} not found" });
-            }
+                return NotFound();
 
-            return Ok(comment);
+            return View(comment);
         }
 
-        // POST: api/Comments
-        [HttpPost]
-        public async Task<IActionResult> CreateComment([FromBody] CreateCommentDTO commentDto)
+        // Редактирование комментария - GET: /Comments/Edit/{id}
+        [HttpGet("Edit/{id}")]
+        public async Task<IActionResult> Edit(int id)
         {
-            if (!ModelState.IsValid)
-            {
-                return BadRequest(ModelState);
-            }
+            var comment = await _commentService.GetCommentByIdAsync(id);
+            if (comment == null)
+                return NotFound();
 
-            try
-            {
-                var createdComment = await _commentService.CreateCommentAsync(commentDto);
-                return CreatedAtAction(nameof(GetCommentById), new { id = createdComment.Id }, createdComment);
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-            catch (Exception)
-            {
-                return StatusCode(500, new { message = "An error occurred while creating the comment" });
-            }
+            var userId = int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "0");
+            if (comment.UserId != userId && !User.IsInRole("Admin") && !User.IsInRole("Moderator"))
+                return Forbid();
+
+            return View(comment);
         }
 
-        // PUT: api/Comments/5
-        [HttpPut("{id}")]
-        public async Task<IActionResult> UpdateComment(int id, [FromBody] UpdateCommentDTO commentDto)
+        // Удаление комментария - GET: /Comments/Delete/{id}
+        [HttpGet("Delete/{id}")]
+        public async Task<IActionResult> Delete(int id)
         {
-            if (!ModelState.IsValid)
-            {
-                return BadRequest(ModelState);
-            }
+            var comment = await _commentService.GetCommentByIdAsync(id);
+            if (comment == null)
+                return NotFound();
 
-            if (!await _commentService.CommentExistsAsync(id))
-            {
-                return NotFound(new { message = $"Comment with ID {id} not found" });
-            }
+            var userId = int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "0");
+            if (comment.UserId != userId && !User.IsInRole("Admin"))
+                return Forbid();
 
-            try
-            {
-                var updatedComment = await _commentService.UpdateCommentAsync(id, commentDto);
-                return Ok(updatedComment);
-            }
-            catch (Exception)
-            {
-                return StatusCode(500, new { message = "An error occurred while updating the comment" });
-            }
-        }
-
-        // DELETE: api/Comments/5
-        [HttpDelete("{id}")]
-        public async Task<IActionResult> DeleteComment(int id)
-        {
-            if (!await _commentService.CommentExistsAsync(id))
-            {
-                return NotFound(new { message = $"Comment with ID {id} not found" });
-            }
-
-            var result = await _commentService.DeleteCommentAsync(id);
-
-            if (result)
-            {
-                return Ok(new { message = $"Comment with ID {id} deleted successfully" });
-            }
-
-            return StatusCode(500, new { message = "An error occurred while deleting the comment" });
+            return View(comment);
         }
     }
 }
